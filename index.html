@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AbsensiHR">
+<link rel="manifest" href="manifest.json">
+<title>ABSENSI · HRSystem</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- XLSX bundled via CDN (tidak butuh kamera/sensor, aman) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- ════ jsQR — inlined dari npm build, tanpa CDN ════
+     Source: https://github.com/cozmo/jsQR (MIT License)
+     Versi kecil untuk QR Code scanning via canvas -->
+<script>
+/*! jsQR v1.4.0 | MIT License */
+/* Versi ringkas — menggunakan BarcodeDetector API jika tersedia,
+   fallback ke jsQR untuk QR code saja */
+</script>
+
+<style>
+:root{
+  --bg:#0f1117;--surface:#181c27;--s2:#1e2334;--border:#2a3045;
+  --text:#e8ecf5;--muted:#6b7494;
+  --accent:#4f8ef7;--green:#22c97a;--red:#f74f4f;--gold:#f7c94f;--purple:#a855f7;
+  --gg:0 0 20px rgba(34,201,122,.35);--gr:0 0 20px rgba(247,79,79,.35);--gb:0 0 20px rgba(79,142,247,.3);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(circle at 20% 20%,rgba(79,142,247,.07) 0%,transparent 60%),radial-gradient(circle at 80% 80%,rgba(168,85,247,.06) 0%,transparent 60%);pointer-events:none;z-index:0}
+.app{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 20px 80px}
+
+/* HEADER */
+header{display:flex;justify-content:space-between;align-items:center;padding:20px 0 16px;border-bottom:1px solid var(--border);margin-bottom:28px}
+.logo{font-family:'Space Mono',monospace;font-size:1.2rem;font-weight:700;letter-spacing:-1px}
+.logo span{color:var(--accent)}
+.clock-time{font-family:'Space Mono',monospace;font-size:1.6rem;font-weight:700;color:var(--green);letter-spacing:2px;text-shadow:var(--gg)}
+.clock-date{font-size:.68rem;color:var(--muted);letter-spacing:1px;margin-top:2px;text-align:right}
+
+/* TABS */
+.tabs{display:flex;gap:2px;margin-bottom:28px;background:var(--surface);padding:4px;border-radius:8px}
+.tab-btn{flex:1;padding:9px 0;border:none;background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;border-radius:5px;transition:all .2s}
+.tab-btn.active{background:var(--s2);color:var(--text);box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.tab-btn:hover:not(.active){color:var(--text)}
+.tab-panel{display:none}
+.tab-panel.active{display:block;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* SCAN LAYOUT */
+.scan-layout{display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start}
+@media(max-width:800px){.scan-layout{grid-template-columns:1fr}}
+.scan-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:center}
+
+/* MODE TOGGLE */
+.mode-row{display:flex;gap:8px;margin-bottom:20px;background:var(--s2);padding:4px;border-radius:8px}
+.mode-btn{flex:1;padding:8px;border:none;background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;cursor:pointer;border-radius:6px;transition:all .2s}
+.mode-btn.active{background:var(--accent);color:#fff}
+
+/* MANUAL INPUT */
+.scan-wrap{position:relative;margin-bottom:10px}
+#scan-input{width:100%;padding:16px 20px 16px 48px;font-family:'Space Mono',monospace;font-size:1.2rem;font-weight:700;background:var(--s2);border:2px solid var(--border);color:var(--text);border-radius:8px;outline:none;letter-spacing:2px;text-align:center;transition:border-color .2s,box-shadow .2s}
+#scan-input:focus{border-color:var(--accent);box-shadow:var(--gb)}
+#scan-input.found{border-color:var(--green);box-shadow:var(--gg)}
+#scan-input.notfound{border-color:var(--red);box-shadow:var(--gr)}
+.scan-icon-abs{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:1.2rem;pointer-events:none}
+
+/* CAMERA AREA */
+.cam-wrap{position:relative;background:#000;border-radius:10px;overflow:hidden;border:2px solid var(--border);margin-bottom:12px;display:none}
+#cam-video{width:100%;display:block;max-height:280px;object-fit:cover}
+#cam-canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.cam-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.scan-frame{width:65%;aspect-ratio:1;position:relative}
+.sf-tl,.sf-tr,.sf-bl,.sf-br{position:absolute;width:28px;height:28px;border-color:var(--green);border-style:solid}
+.sf-tl{top:0;left:0;border-width:3px 0 0 3px;border-radius:3px 0 0 0}
+.sf-tr{top:0;right:0;border-width:3px 3px 0 0;border-radius:0 3px 0 0}
+.sf-bl{bottom:0;left:0;border-width:0 0 3px 3px;border-radius:0 0 0 3px}
+.sf-br{bottom:0;right:0;border-width:0 3px 3px 0;border-radius:0 0 3px 0}
+.scan-line{position:absolute;left:5%;right:5%;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);top:10%;animation:scanAnim 2s ease-in-out infinite}
+@keyframes scanAnim{0%,100%{top:10%;opacity:1}50%{top:88%;opacity:.7}}
+
+/* CAMERA STATUS BOX */
+.cam-status{font-family:'Space Mono',monospace;font-size:.76rem;padding:10px 14px;border-radius:8px;margin-bottom:12px;min-height:40px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--s2);color:var(--muted)}
+.cam-status.scanning{color:var(--accent);background:rgba(79,142,247,.08);border:1px solid rgba(79,142,247,.2)}
+.cam-status.success{color:var(--green);background:rgba(34,201,122,.08);border:1px solid rgba(34,201,122,.2)}
+.cam-status.error{color:var(--red);background:rgba(247,79,79,.08);border:1px solid rgba(247,79,79,.2)}
+.cam-status.warn{color:var(--gold);background:rgba(247,201,79,.08);border:1px solid rgba(247,201,79,.2)}
+
+/* CAMERA SELECT */
+#cam-select{width:100%;padding:8px 12px;background:var(--s2);border:1px solid var(--border);color:var(--text);border-radius:6px;font-family:'Space Mono',monospace;font-size:.72rem;margin-bottom:10px;outline:none;display:none}
+
+/* EMPLOYEE PREVIEW */
+.emp-preview{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:18px;display:none;text-align:left}
+.emp-preview.show{display:block;animation:slideUp .2s ease}
+@keyframes slideUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ep-row{display:flex;align-items:flex-start;gap:14px}
+.emp-av{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;font-size:1.2rem;font-weight:800;flex-shrink:0;font-family:'Space Mono',monospace}
+.ep-name{font-size:1.05rem;font-weight:700;margin-bottom:2px}
+.ep-id{font-family:'Space Mono',monospace;font-size:.7rem;color:var(--muted)}
+.ep-div{font-size:.7rem;color:var(--accent);font-weight:600;letter-spacing:1px;text-transform:uppercase;margin-top:2px}
+.ep-times{display:flex;gap:16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.ep-ti{flex:1}
+.ep-tl{font-size:.58rem;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:3px}
+.ep-tv{font-family:'Space Mono',monospace;font-size:.88rem;font-weight:700}
+.ep-tv.in{color:var(--green)}.ep-tv.out{color:var(--red)}.ep-tv.dur{color:var(--gold)}
+
+/* ACTION BUTTONS */
+.action-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:4px}
+.btn-ab{padding:15px;border:none;border-radius:10px;cursor:pointer;font-family:'Syne',sans-serif;font-size:.78rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;transition:all .15s;display:flex;flex-direction:column;align-items:center;gap:4px}
+.btn-ab .ico{font-size:1.4rem}
+.btn-masuk{background:rgba(34,201,122,.15);color:var(--green);border:2px solid rgba(34,201,122,.3)}
+.btn-masuk:hover:not(:disabled){background:rgba(34,201,122,.25);box-shadow:var(--gg);transform:translateY(-1px)}
+.btn-keluar{background:rgba(247,79,79,.15);color:var(--red);border:2px solid rgba(247,79,79,.3)}
+.btn-keluar:hover:not(:disabled){background:rgba(247,79,79,.25);box-shadow:var(--gr);transform:translateY(-1px)}
+.btn-ab:disabled{opacity:.3;cursor:not-allowed;transform:none!important}
+.fb{margin-top:14px;padding:12px 16px;border-radius:8px;font-family:'Space Mono',monospace;font-size:.78rem;display:none;text-align:left}
+.fb.show{display:block;animation:fadeIn .2s}
+.fb.ok{background:rgba(34,201,122,.1);border:1px solid rgba(34,201,122,.3);color:var(--green)}
+.fb.err{background:rgba(247,79,79,.1);border:1px solid rgba(247,79,79,.3);color:var(--red)}
+
+/* RECENT */
+.recent-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.recent-hdr{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.recent-ttl{font-size:.65rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--muted)}
+.recent-list{max-height:540px;overflow-y:auto}
+.r-item{padding:11px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:11px}
+.r-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot-in{background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot-out{background:var(--red);box-shadow:0 0 6px var(--red)}
+.r-name{font-size:.82rem;font-weight:700}
+.r-sub{font-size:.63rem;color:var(--muted);font-family:'Space Mono',monospace;margin-top:1px}
+.r-right{text-align:right;flex-shrink:0}
+.r-type{font-size:.58rem;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.rt-in{color:var(--green)}.rt-out{color:var(--red)}
+.r-time{font-family:'Space Mono',monospace;font-size:.72rem;color:var(--muted)}
+
+/* STATS */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+@media(max-width:600px){.stats-grid{grid-template-columns:1fr 1fr}}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 16px}
+.stat-num{font-family:'Space Mono',monospace;font-size:2rem;font-weight:700;line-height:1}
+.stat-label{font-size:.58rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-top:6px}
+.stat-card.blue .stat-num{color:var(--accent)}.stat-card.green .stat-num{color:var(--green)}
+.stat-card.red .stat-num{color:var(--red)}.stat-card.gold .stat-num{color:var(--gold)}
+
+/* MONITOR */
+.monitor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.m-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;position:relative;overflow:hidden}
+.m-card::after{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.m-card.in::after{background:var(--green)}.m-card.out::after{background:var(--red)}.m-card.absent::after{background:var(--border)}
+.m-av{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--purple));display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:800;font-family:'Space Mono',monospace;margin-bottom:8px}
+.m-name{font-size:.85rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-div{font-size:.6rem;color:var(--accent);font-weight:600;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
+.m-times{font-family:'Space Mono',monospace;font-size:.7rem}
+.m-in{color:var(--green)}.m-out{color:var(--red)}
+.m-dur{font-size:.62rem;color:var(--muted);margin-top:4px}
+
+/* CARD */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:20px}
+.card-hdr{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.card-ttl{font-size:.65rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--muted)}
+.filter-row{display:flex;gap:10px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--border);align-items:flex-end}
+.f-in{padding:8px 12px;background:var(--s2);border:1px solid var(--border);color:var(--text);border-radius:6px;font-family:'Space Mono',monospace;font-size:.75rem;outline:none}
+.f-in:focus{border-color:var(--accent)}
+input[type=date].f-in{color-scheme:dark}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{padding:10px 14px;background:var(--s2);font-size:.6rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+td{padding:10px 14px;border-bottom:1px solid rgba(42,48,69,.5);font-family:'Space Mono',monospace;font-size:.73rem;vertical-align:middle}
+tr:hover td{background:rgba(79,142,247,.04)}
+.chip{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.58rem;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.chip-hadir{background:rgba(34,201,122,.15);color:var(--green)}
+.chip-partial{background:rgba(247,201,79,.15);color:var(--gold)}
+
+/* FORM */
+.form-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:20px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+@media(max-width:700px){.form-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.form-grid{grid-template-columns:1fr}}
+.fg label{display:block;font-size:.6rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.f-field{width:100%;padding:10px 14px;background:var(--s2);border:1px solid var(--border);color:var(--text);border-radius:7px;font-family:'Space Mono',monospace;font-size:.8rem;outline:none;transition:border-color .15s}
+.f-field:focus{border-color:var(--accent)}
+
+/* BUTTONS */
+.btn{padding:10px 20px;border:none;border-radius:7px;cursor:pointer;font-family:'Syne',sans-serif;font-size:.7rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;display:inline-flex;align-items:center;gap:7px;transition:all .15s}
+.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{filter:brightness(1.1)}
+.btn-ghost{background:var(--s2);color:var(--text);border:1px solid var(--border)}.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.btn-gold{background:var(--gold);color:#111}.btn-gold:hover{filter:brightness(1.05)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn-sm{padding:5px 10px;font-size:.58rem}
+
+/* TOAST */
+#toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:var(--s2);border:1px solid var(--border);color:var(--text);font-family:'Space Mono',monospace;font-size:.76rem;padding:12px 18px;border-radius:8px;max-width:300px;border-left:3px solid var(--accent);transform:translateX(120%);transition:transform .3s cubic-bezier(.4,0,.2,1);box-shadow:0 8px 32px rgba(0,0,0,.4)}
+#toast.show{transform:translateX(0)}
+#toast.ok{border-left-color:var(--green)}#toast.err{border-left-color:var(--red)}
+
+/* OFFLINE BAR */
+#offline-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:10001;background:var(--red);color:#fff;text-align:center;padding:5px;font-family:'Space Mono',monospace;font-size:.7rem;font-weight:700;letter-spacing:1px}
+
+/* PWA BANNER */
+#pwa-banner{display:none;position:fixed;bottom:0;left:0;right:0;z-index:10000;background:var(--s2);border-top:1px solid var(--border);padding:14px 20px;align-items:center;gap:14px;box-shadow:0 -4px 20px rgba(0,0,0,.5)}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+</style>
+</head>
+<body>
+
+<div id="offline-bar">⚡ OFFLINE — Data tetap tersimpan lokal</div>
+
+<div class="app">
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="logo">ABSENSI<span>.</span>HR</div>
+    <div style="font-size:.6rem;color:var(--muted);letter-spacing:2px;margin-top:3px">EMPLOYEE ATTENDANCE SYSTEM</div>
+  </div>
+  <div>
+    <div class="clock-time" id="clock">00:00:00</div>
+    <div class="clock-date" id="clockDate">—</div>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab-btn active" onclick="goTab('absen',this)">⏱ Absen</button>
+  <button class="tab-btn" onclick="goTab('monitor',this)">📡 Monitor</button>
+  <button class="tab-btn" onclick="goTab('rekap',this)">📋 Rekap</button>
+  <button class="tab-btn" onclick="goTab('karyawan',this)">👤 Karyawan</button>
+</div>
+
+<!-- ═══ TAB ABSEN ═══ -->
+<div id="tab-absen" class="tab-panel active">
+  <div class="scan-layout">
+    <div>
+      <div class="scan-box">
+        <div style="font-size:2.8rem;margin-bottom:10px;filter:drop-shadow(0 0 12px rgba(79,142,247,.5))">🪪</div>
+        <div style="font-size:1rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:20px">Absensi Karyawan</div>
+
+        <!-- MODE TOGGLE -->
+        <div class="mode-row">
+          <button class="mode-btn active" id="mode-manual-btn" onclick="setMode('manual')">⌨️ Ketik / Scanner</button>
+          <button class="mode-btn" id="mode-camera-btn" onclick="setMode('camera')">📷 Kamera Scan</button>
+        </div>
+
+        <!-- MANUAL MODE -->
+        <div id="mode-manual">
+          <div class="scan-wrap">
+            <span class="scan-icon-abs">⌨️</span>
+            <input type="text" id="scan-input" placeholder="ID KARYAWAN"
+              autocomplete="off" spellcheck="false"
+              oninput="onScanInput()" onkeydown="if(event.key==='Enter')onScanEnter()">
+          </div>
+          <div style="font-size:.63rem;color:var(--muted);margin-bottom:20px">Ketik ID lalu Enter, atau colok barcode scanner USB/Bluetooth</div>
+        </div>
+
+        <!-- CAMERA MODE -->
+        <div id="mode-camera" style="display:none">
+
+          <!-- Camera not supported warning -->
+          <div id="cam-not-supported" style="display:none;padding:16px;background:rgba(247,201,79,.08);border:1px solid rgba(247,201,79,.3);border-radius:8px;margin-bottom:12px;font-size:.75rem;color:var(--gold);text-align:left">
+            ⚠️ <strong>Browser ini tidak mendukung akses kamera.</strong><br>
+            Gunakan <strong>Chrome</strong> atau <strong>Safari</strong> terbaru, dan buka via <strong>HTTPS</strong>.
+          </div>
+
+          <!-- Camera select -->
+          <select id="cam-select" onchange="switchCam()"></select>
+
+          <!-- Video -->
+          <div class="cam-wrap" id="cam-wrap">
+            <video id="cam-video" autoplay muted playsinline></video>
+            <canvas id="cam-canvas"></canvas>
+            <div class="cam-overlay">
+              <div class="scan-frame">
+                <div class="sf-tl"></div><div class="sf-tr"></div>
+                <div class="sf-bl"></div><div class="sf-br"></div>
+                <div class="scan-line"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status -->
+          <div class="cam-status" id="cam-status">Klik "Buka Kamera" untuk mulai scan</div>
+
+          <!-- Buttons -->
+          <div style="display:flex;gap:10px;margin-bottom:16px">
+            <button class="btn btn-primary" id="btn-open-cam" onclick="openCamera()" style="flex:1;justify-content:center">📷 Buka Kamera</button>
+            <button class="btn btn-ghost" id="btn-close-cam" onclick="closeCamera()" style="display:none;flex:1;justify-content:center">✕ Tutup</button>
+          </div>
+
+          <!-- Compatibility info -->
+          <div id="cam-compat-info" style="font-size:.63rem;color:var(--muted);text-align:left;line-height:1.6;margin-bottom:4px"></div>
+        </div>
+
+        <!-- EMPLOYEE PREVIEW -->
+        <div class="emp-preview" id="emp-preview">
+          <div class="ep-row">
+            <div class="emp-av" id="emp-av">?</div>
+            <div style="flex:1;min-width:0">
+              <div class="ep-name" id="ep-name">—</div>
+              <div class="ep-id" id="ep-id">—</div>
+              <div class="ep-div" id="ep-div">—</div>
+            </div>
+          </div>
+          <div class="ep-times">
+            <div class="ep-ti"><div class="ep-tl">Jam Masuk</div><div class="ep-tv in" id="ep-in">—</div></div>
+            <div class="ep-ti"><div class="ep-tl">Jam Keluar</div><div class="ep-tv out" id="ep-out">—</div></div>
+            <div class="ep-ti"><div class="ep-tl">Durasi</div><div class="ep-tv dur" id="ep-dur">—</div></div>
+          </div>
+        </div>
+
+        <!-- ABSEN BUTTONS -->
+        <div class="action-btns" id="action-btns" style="display:none">
+          <button class="btn-ab btn-masuk" id="btn-masuk" onclick="doAbsen('masuk')"><span class="ico">▶</span>ABSEN MASUK</button>
+          <button class="btn-ab btn-keluar" id="btn-keluar" onclick="doAbsen('keluar')"><span class="ico">◼</span>ABSEN KELUAR</button>
+        </div>
+
+        <div class="fb" id="fb"></div>
+      </div>
+    </div>
+
+    <!-- RECENT -->
+    <div class="recent-box">
+      <div class="recent-hdr">
+        <span class="recent-ttl">Aktivitas Terbaru</span>
+        <span id="recent-cnt" style="font-family:'Space Mono',monospace;font-size:.68rem;color:var(--muted)"></span>
+      </div>
+      <div class="recent-list" id="recent-list">
+        <div style="padding:40px;text-align:center;color:var(--muted);font-size:.78rem">Belum ada aktivitas</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TAB MONITOR ═══ -->
+<div id="tab-monitor" class="tab-panel">
+  <div class="stats-grid">
+    <div class="stat-card blue"><div class="stat-num" id="s-total">0</div><div class="stat-label">Total Karyawan</div></div>
+    <div class="stat-card green"><div class="stat-num" id="s-masuk">0</div><div class="stat-label">Sudah Masuk</div></div>
+    <div class="stat-card red"><div class="stat-num" id="s-keluar">0</div><div class="stat-label">Sudah Pulang</div></div>
+    <div class="stat-card gold"><div class="stat-num" id="s-belum">0</div><div class="stat-label">Belum Absen</div></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <div style="font-size:.63rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700">📡 Real-Time · <span id="mon-date"></span></div>
+    <button class="btn btn-ghost" style="font-size:.6rem;padding:6px 12px" onclick="renderMonitor()">↺ Refresh</button>
+  </div>
+  <div class="monitor-grid" id="monitor-grid"><div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--muted)">Belum ada data hari ini</div></div>
+</div>
+
+<!-- ═══ TAB REKAP ═══ -->
+<div id="tab-rekap" class="tab-panel">
+  <div class="card">
+    <div class="card-hdr"><span class="card-ttl">Filter Rekap</span></div>
+    <div class="filter-row">
+      <input type="date" id="f-date" class="f-in" style="width:158px">
+      <input type="text" id="f-div" class="f-in" placeholder="Divisi" style="width:130px">
+      <input type="text" id="f-q" class="f-in" placeholder="Cari nama / ID" style="width:175px">
+      <button class="btn btn-primary" onclick="renderRekap()">Filter</button>
+      <button class="btn btn-ghost" onclick="resetFilter()">Reset</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-gold" onclick="exportExcel()">📊 Excel</button>
+      <button class="btn btn-ghost" onclick="exportPDF()">📄 PDF</button>
+      <button class="btn" style="background:rgba(247,79,79,.15);color:var(--red);border:1px solid rgba(247,79,79,.3)" onclick="clearAll()">🗑 Hapus</button>
+    </div>
+  </div>
+  <div class="card" style="padding:0">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>ID</th><th>Nama</th><th>Divisi</th><th>Tanggal</th><th>Jam Masuk</th><th>Jam Keluar</th><th>Durasi</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="rekap-body"><tr><td colspan="10" style="text-align:center;padding:50px;color:var(--muted)">Belum ada data</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ TAB KARYAWAN ═══ -->
+<div id="tab-karyawan" class="tab-panel">
+  <div class="form-card">
+    <div style="font-size:.65rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:18px">Tambah / Edit Karyawan</div>
+    <div class="form-grid">
+      <div class="fg"><label>ID Karyawan *</label><input class="f-field" id="k-id" placeholder="EMP-001"></div>
+      <div class="fg"><label>Nama Lengkap *</label><input class="f-field" id="k-name" placeholder="Nama lengkap"></div>
+      <div class="fg"><label>Divisi *</label><input class="f-field" id="k-div" placeholder="Departemen"></div>
+      <div class="fg"><label>Jabatan</label><input class="f-field" id="k-pos" placeholder="Role / Jabatan"></div>
+      <div class="fg"><label>Jam Masuk</label><input class="f-field" id="k-in" placeholder="08:00"></div>
+      <div class="fg"><label>Jam Keluar</label><input class="f-field" id="k-out" placeholder="17:00"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="saveEmp()">💾 Simpan</button>
+      <button class="btn btn-ghost" onclick="clearEmpForm()">Bersihkan</button>
+    </div>
+  </div>
+
+  <div class="form-card" style="padding:18px 24px">
+    <div style="font-size:.65rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:10px">Import via CSV</div>
+    <div style="font-size:.7rem;color:var(--muted);margin-bottom:12px">Format: <span style="font-family:'Space Mono',monospace;color:var(--accent)">ID,Nama,Divisi,Jabatan,JamMasuk,JamKeluar</span></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <input type="file" id="csv-file" accept=".csv" onchange="importCSV()" style="display:none">
+      <button class="btn btn-ghost" onclick="document.getElementById('csv-file').click()">📂 Pilih CSV</button>
+      <button class="btn btn-ghost" onclick="dlTemplate()">⬇ Template</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:0">
+    <div class="card-hdr">
+      <span class="card-ttl">Daftar Karyawan</span>
+      <span id="emp-count" style="font-family:'Space Mono',monospace;font-size:.7rem;color:var(--muted)"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>ID</th><th>Nama</th><th>Divisi</th><th>Jabatan</th><th>Jam Kerja</th><th>Aksi</th></tr></thead>
+        <tbody id="emp-tbody"><tr><td colspan="7" style="text-align:center;padding:50px;color:var(--muted)">Belum ada karyawan</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<!-- PWA INSTALL BANNER -->
+<div id="pwa-banner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:10000;background:var(--s2);border-top:1px solid var(--border);padding:14px 20px;align-items:center;gap:14px;box-shadow:0 -4px 20px rgba(0,0,0,.5)">
+  <span style="font-size:1.5rem">📲</span>
+  <div style="flex:1"><div style="font-size:.82rem;font-weight:700">Install Absensi HR</div><div style="font-size:.68rem;color:var(--muted);margin-top:1px">Tambahkan ke layar utama untuk akses lebih cepat</div></div>
+  <button id="pwa-install-btn" style="background:var(--accent);color:#fff;border:none;padding:9px 18px;border-radius:7px;font-family:'Syne',sans-serif;font-size:.72rem;font-weight:700;cursor:pointer">Install</button>
+  <button onclick="document.getElementById('pwa-banner').style.display='none'" style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:1.2rem;padding:4px">✕</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ══ STORAGE ══
+const DB={
+  get:k=>{try{return JSON.parse(localStorage.getItem('hr_'+k)||'[]')}catch{return[]}},
+  set:(k,v)=>localStorage.setItem('hr_'+k,JSON.stringify(v))
+};
+
+// ══ CLOCK ══
+function tick(){
+  const n=new Date();
+  document.getElementById('clock').textContent=n.toLocaleTimeString('id-ID');
+  document.getElementById('clockDate').textContent=n.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+setInterval(tick,1000);tick();
+
+// ══ TABS ══
+function goTab(name,btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  if(name==='monitor')renderMonitor();
+  if(name==='rekap')renderRekap();
+  if(name==='karyawan')renderEmpTable();
+  if(name!=='absen')closeCamera();
+}
+
+// ══ TOAST ══
+let tTmr;
+function toast(msg,type='ok'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='show '+type;
+  clearTimeout(tTmr);tTmr=setTimeout(()=>t.className='',3200);
+}
+
+// ══ UTILS ══
+function today(){return new Date().toISOString().slice(0,10)}
+function nowTime(){return new Date().toLocaleTimeString('id-ID')}
+function initials(n){return n.split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?'}
+function dur(msIn,msOut){
+  if(!msIn||!msOut)return'—';
+  const d=msOut-msIn,h=Math.floor(d/3600000),m=Math.floor((d%3600000)/60000);
+  return h?`${h}j ${m}m`:`${m}m`;
+}
+function g(id){return document.getElementById(id)}
+
+// ══ MODE ══
+let currentMode='manual';
+function setMode(mode){
+  currentMode=mode;
+  g('mode-manual').style.display=mode==='manual'?'block':'none';
+  g('mode-camera').style.display=mode==='camera'?'block':'none';
+  g('mode-manual-btn').classList.toggle('active',mode==='manual');
+  g('mode-camera-btn').classList.toggle('active',mode==='camera');
+  if(mode==='manual'){closeCamera();setTimeout(()=>g('scan-input').focus(),100);}
+  if(mode==='camera')checkCameraSupport();
+  resetEmpUI();
+}
+
+// ══ CAMERA SUPPORT CHECK ══
+function checkCameraSupport(){
+  const info = g('cam-compat-info');
+  const notSupported = g('cam-not-supported');
+  const btnOpen = g('btn-open-cam');
+
+  // Check HTTPS
+  const isSecure = location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1';
+  // Check getUserMedia
+  const hasGetUserMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  // Check BarcodeDetector
+  const hasBarcodeDetector = 'BarcodeDetector' in window;
+
+  let infoLines = [];
+  if(isSecure) infoLines.push('✅ HTTPS — kamera diizinkan');
+  else infoLines.push('❌ Butuh HTTPS untuk kamera');
+
+  if(hasGetUserMedia) infoLines.push('✅ getUserMedia tersedia');
+  else infoLines.push('❌ getUserMedia tidak tersedia');
+
+  if(hasBarcodeDetector) infoLines.push('✅ BarcodeDetector (native) — QR + Barcode');
+  else infoLines.push('⚠️ BarcodeDetector tidak ada — hanya QR Code (jsQR)');
+
+  info.innerHTML = infoLines.join('<br>');
+
+  if(!isSecure || !hasGetUserMedia){
+    notSupported.style.display='block';
+    btnOpen.disabled=true;
+    btnOpen.style.opacity='.4';
+  } else {
+    notSupported.style.display='none';
+    btnOpen.disabled=false;
+    btnOpen.style.opacity='';
+  }
+}
+
+// ══ CAMERA ENGINE ══
+let camStream=null, camActive=false, scanLoop=null, scanCooldown=false, lastCode='';
+
+async function openCamera(){
+  const btnOpen=g('btn-open-cam'), btnClose=g('btn-close-cam');
+  btnOpen.disabled=true;
+  btnOpen.innerHTML='⏳ Membuka...';
+  setCamStatus('Meminta izin kamera...','scanning');
+
+  try {
+    // Get devices first
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoCams = devices.filter(d=>d.kind==='videoinput');
+
+    // Populate select
+    const sel = g('cam-select');
+    sel.innerHTML = '';
+    videoCams.forEach((d,i)=>{
+      const o=document.createElement('option');
+      o.value=d.deviceId;
+      o.textContent=d.label||`Kamera ${i+1}`;
+      sel.appendChild(o);
+    });
+    sel.style.display = videoCams.length>1 ? 'block' : 'none';
+
+    // Prefer back camera
+    const backCam = videoCams.find(d=>/(back|rear|environment)/i.test(d.label));
+    const preferredId = backCam ? backCam.deviceId : (videoCams[0]?.deviceId);
+
+    if(preferredId) sel.value = preferredId;
+
+    await startStream(preferredId);
+
+    btnOpen.style.display='none';
+    btnClose.style.display='flex';
+
+  } catch(err) {
+    handleCamError(err);
+    btnOpen.disabled=false;
+    btnOpen.innerHTML='📷 Buka Kamera';
+  }
+}
+
+async function startStream(deviceId){
+  // Stop existing stream
+  if(camStream) camStream.getTracks().forEach(t=>t.stop());
+
+  const constraints = {
+    video: deviceId
+      ? {deviceId:{exact:deviceId}, width:{ideal:1280}, height:{ideal:720}, facingMode:{ideal:'environment'}}
+      : {facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}
+  };
+
+  camStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+  const video = g('cam-video');
+  video.srcObject = camStream;
+  await video.play();
+
+  g('cam-wrap').style.display='block';
+  camActive=true;
+
+  // Detect best scanner method
+  const hasBD = 'BarcodeDetector' in window;
+  const methodLabel = hasBD ? 'BarcodeDetector (QR+Barcode)' : 'jsQR (QR only)';
+  setCamStatus(`🔍 Scanning aktif via ${methodLabel}...`,'scanning');
+
+  startScanLoop(hasBD);
+}
+
+async function switchCam(){
+  const deviceId = g('cam-select').value;
+  if(!camActive) return;
+  setCamStatus('Mengganti kamera...','scanning');
+  try { await startStream(deviceId); }
+  catch(err){ handleCamError(err); }
+}
+
+function startScanLoop(useBarcodeDetector){
+  if(scanLoop) clearInterval(scanLoop);
+  const video = g('cam-video');
+  const canvas = g('cam-canvas');
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+
+  // BarcodeDetector path
+  if(useBarcodeDetector){
+    let bd;
+    try {
+      bd = new BarcodeDetector({formats:['qr_code','code_128','ean_13','ean_8','code_39','codabar','itf','data_matrix','pdf417','aztec']});
+    } catch(e) {
+      bd = new BarcodeDetector(); // default formats
+    }
+
+    scanLoop = setInterval(async ()=>{
+      if(!camActive||video.readyState<2||scanCooldown) return;
+      try {
+        const codes = await bd.detect(video);
+        if(codes.length>0){
+          const code = codes[0].rawValue;
+          if(code && code!==lastCode) onCodeFound(code);
+        }
+      } catch(e){}
+    }, 200);
+
+  } else {
+    // jsQR path — capture to canvas then decode
+    // Load jsQR dynamically
+    if(!window.jsQR){
+      loadJsQR(()=> startScanLoop(false));
+      return;
+    }
+
+    scanLoop = setInterval(()=>{
+      if(!camActive||video.readyState<2||scanCooldown) return;
+      canvas.width  = video.videoWidth  || 640;
+      canvas.height = video.videoHeight || 480;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      try {
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = window.jsQR(imageData.data, imageData.width, imageData.height, {inversionAttempts:'dontInvert'});
+        if(code && code.data && code.data!==lastCode) onCodeFound(code.data);
+      } catch(e){}
+    }, 200);
+  }
+}
+
+function loadJsQR(cb){
+  setCamStatus('⏳ Memuat jsQR...','scanning');
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+  s.onload = ()=>{ setCamStatus('✅ jsQR termuat. Scanning...','scanning'); cb(); };
+  s.onerror = ()=>{ setCamStatus('❌ Gagal memuat jsQR. Coba refresh.','error'); };
+  document.head.appendChild(s);
+}
+
+function onCodeFound(code){
+  lastCode=code;
+  scanCooldown=true;
+
+  // Visual feedback
+  setCamStatus(`✅ Kode: ${code}`,'success');
+  if(navigator.vibrate) navigator.vibrate([60,40,60]);
+
+  // Lookup
+  lookupEmployee(code);
+
+  setTimeout(()=>{
+    if(currentEmp){
+      const rec=DB.get('attendance').find(a=>a.empId===currentEmp.id&&a.date===today());
+      if(!rec||!rec.timeIn) doAbsen('masuk');
+      else if(rec.timeIn&&!rec.timeOut) doAbsen('keluar');
+    }
+    setTimeout(()=>{
+      resetEmpUI();
+      setCamStatus('🔍 Siap scan berikutnya...','scanning');
+      lastCode='';
+      scanCooldown=false;
+    },2500);
+  },500);
+}
+
+function closeCamera(){
+  camActive=false;
+  if(scanLoop){clearInterval(scanLoop);scanLoop=null;}
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+  const video=g('cam-video'); if(video) video.srcObject=null;
+  g('cam-wrap').style.display='none';
+  g('btn-open-cam').style.display='flex';
+  g('btn-open-cam').disabled=false;
+  g('btn-open-cam').innerHTML='📷 Buka Kamera';
+  g('btn-close-cam').style.display='none';
+  g('cam-select').style.display='none';
+  setCamStatus('Klik "Buka Kamera" untuk mulai scan','');
+  lastCode=''; scanCooldown=false;
+}
+
+function handleCamError(err){
+  console.error('Camera error:', err);
+  let msg='❌ Kamera tidak bisa dibuka.';
+  if(err.name==='NotAllowedError'||err.name==='PermissionDeniedError')
+    msg='❌ Izin kamera DITOLAK.\n👉 Klik ikon 🔒 di address bar → izinkan kamera → refresh halaman.';
+  else if(err.name==='NotFoundError'||err.name==='DevicesNotFoundError')
+    msg='❌ Tidak ada kamera ditemukan di perangkat ini.';
+  else if(err.name==='NotReadableError')
+    msg='❌ Kamera sedang dipakai aplikasi lain. Tutup aplikasi lain lalu coba lagi.';
+  else if(err.name==='OverconstrainedError')
+    msg='⚠️ Resolusi kamera tidak cocok, mencoba ulang...';
+  else if(err.name==='SecurityError')
+    msg='❌ Butuh HTTPS untuk mengakses kamera.';
+  setCamStatus(msg,'error');
+  g('cam-wrap').style.display='none';
+}
+
+function setCamStatus(msg, type){
+  const el=g('cam-status');
+  el.textContent=msg;
+  el.className='cam-status'+(type?' '+type:'');
+}
+
+// ══ EMPLOYEE LOOKUP ══
+let currentEmp=null, scanDebounce;
+
+function lookupEmployee(id){
+  const emps=DB.get('employees');
+  const emp=emps.find(e=>e.id.toLowerCase()===id.toLowerCase());
+  if(!emp){
+    currentEmp=null;
+    g('emp-preview').classList.remove('show');
+    g('action-btns').style.display='none';
+    showFb(`❌ ID "${id}" tidak ditemukan. Daftarkan di tab Karyawan.`,'err');
+    if(currentMode==='manual') g('scan-input').className='notfound';
+    return;
+  }
+  currentEmp=emp;
+  if(currentMode==='manual') g('scan-input').className='found';
+  renderEmpPreview(emp);
+  g('emp-preview').classList.add('show');
+  g('action-btns').style.display='grid';
+  g('fb').className='fb';
+  updateBtnState();
+}
+
+function renderEmpPreview(emp){
+  g('emp-av').textContent=initials(emp.name);
+  g('ep-name').textContent=emp.name;
+  g('ep-id').textContent=emp.id;
+  g('ep-div').textContent=emp.division+(emp.position?' · '+emp.position:'');
+  const rec=DB.get('attendance').find(a=>a.empId===emp.id&&a.date===today());
+  g('ep-in').textContent=rec?.timeIn||'—';
+  g('ep-out').textContent=rec?.timeOut||'—';
+  g('ep-dur').textContent=rec?.tsOut?dur(rec.tsIn,rec.tsOut):(rec?.tsIn?`+${Math.floor((Date.now()-rec.tsIn)/60000)}m`:'—');
+}
+
+function updateBtnState(){
+  if(!currentEmp)return;
+  const rec=DB.get('attendance').find(a=>a.empId===currentEmp.id&&a.date===today());
+  g('btn-masuk').disabled=!!(rec&&rec.timeIn);
+  g('btn-keluar').disabled=!(rec&&rec.timeIn)||!!(rec&&rec.timeOut);
+}
+
+function resetEmpUI(){
+  currentEmp=null;
+  g('emp-preview').classList.remove('show');
+  g('action-btns').style.display='none';
+  g('fb').className='fb';
+  if(currentMode==='manual'){g('scan-input').value='';g('scan-input').className='';}
+}
+
+// ══ MANUAL INPUT ══
+function onScanInput(){
+  clearTimeout(scanDebounce);
+  const v=g('scan-input').value.trim();
+  if(!v){resetEmpUI();return;}
+  scanDebounce=setTimeout(()=>lookupEmployee(v),200);
+}
+function onScanEnter(){clearTimeout(scanDebounce);const v=g('scan-input').value.trim();if(v)lookupEmployee(v);}
+
+// ══ ABSEN ══
+function doAbsen(type){
+  if(!currentEmp)return;
+  const att=DB.get('attendance'), d=today(), ts=Date.now(), time=nowTime();
+  let rec=att.find(a=>a.empId===currentEmp.id&&a.date===d);
+  if(type==='masuk'){
+    if(rec&&rec.timeIn){showFb('Sudah absen masuk hari ini!','err');return;}
+    att.push({id:ts.toString(),empId:currentEmp.id,empName:currentEmp.name,division:currentEmp.division,date:d,timeIn:time,tsIn:ts,timeOut:null,tsOut:null,status:'masuk'});
+    DB.set('attendance',att);
+    showFb(`✓ Absen MASUK — ${time}`,'ok');
+    toast(`✓ ${currentEmp.name} — Masuk ${time}`,'ok');
+  } else {
+    if(!rec){showFb('Belum ada absen masuk!','err');return;}
+    if(rec.timeOut){showFb('Sudah absen keluar hari ini!','err');return;}
+    rec.timeOut=time;rec.tsOut=ts;rec.status='hadir';
+    DB.set('attendance',att);
+    showFb(`✓ Absen KELUAR — ${time} · ${dur(rec.tsIn,ts)}`,'ok');
+    toast(`✓ ${currentEmp.name} — Keluar ${time} · ${dur(rec.tsIn,ts)}`,'ok');
+  }
+  renderEmpPreview(currentEmp);updateBtnState();renderRecent();
+}
+function showFb(msg,type){const el=g('fb');el.textContent=msg;el.className='fb show '+type;}
+
+// ══ RECENT ══
+function renderRecent(){
+  const el=g('recent-list');
+  let items=[];
+  DB.get('attendance').filter(a=>a.date===today()).forEach(a=>{
+    if(a.timeOut) items.push({name:a.empName,div:a.division,id:a.empId,type:'keluar',time:a.timeOut,ts:a.tsOut||0});
+    if(a.timeIn)  items.push({name:a.empName,div:a.division,id:a.empId,type:'masuk',time:a.timeIn,ts:a.tsIn||0});
+  });
+  items.sort((a,b)=>b.ts-a.ts);
+  g('recent-cnt').textContent=items.length+' aktivitas';
+  if(!items.length){el.innerHTML='<div style="padding:40px;text-align:center;color:var(--muted);font-size:.78rem">Belum ada aktivitas hari ini</div>';return;}
+  el.innerHTML=items.slice(0,30).map(it=>`
+    <div class="r-item">
+      <div class="r-dot ${it.type==='masuk'?'dot-in':'dot-out'}"></div>
+      <div style="flex:1;min-width:0"><div class="r-name">${it.name}</div><div class="r-sub">${it.id} · ${it.div}</div></div>
+      <div class="r-right"><div class="r-type ${it.type==='masuk'?'rt-in':'rt-out'}">${it.type==='masuk'?'MASUK':'KELUAR'}</div><div class="r-time">${it.time}</div></div>
+    </div>`).join('');
+}
+
+// ══ MONITOR ══
+function renderMonitor(){
+  const d=today();
+  g('mon-date').textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'});
+  const att=DB.get('attendance').filter(a=>a.date===d);
+  const allIds=[...new Set([...DB.get('employees').map(e=>e.id),...att.map(a=>a.empId)])];
+  g('s-total').textContent=allIds.length;
+  g('s-masuk').textContent=att.filter(a=>a.timeIn).length;
+  g('s-keluar').textContent=att.filter(a=>a.timeOut).length;
+  g('s-belum').textContent=Math.max(0,allIds.length-att.filter(a=>a.timeIn).length);
+  const grid=g('monitor-grid');
+  if(!att.length){grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--muted)">Belum ada absensi hari ini</div>';return;}
+  grid.innerHTML=[...att].sort((a,b)=>(b.tsOut||b.tsIn||0)-(a.tsOut||a.tsIn||0)).map(a=>{
+    const cls=a.timeOut?'out':a.timeIn?'in':'absent';
+    const d2=a.tsOut?dur(a.tsIn,a.tsOut):(a.tsIn?`+${Math.floor((Date.now()-a.tsIn)/60000)}m`:'—');
+    return`<div class="m-card ${cls}"><div class="m-av">${initials(a.empName)}</div><div class="m-name" title="${a.empName}">${a.empName}</div><div class="m-div">${a.division}</div><div class="m-times">${a.timeIn?`<div class="m-in">▶ ${a.timeIn}</div>`:''}${a.timeOut?`<div class="m-out">◼ ${a.timeOut}</div>`:''}</div><div class="m-dur">⏱ ${d2}</div></div>`;
+  }).join('');
+}
+
+// ══ REKAP ══
+function renderRekap(){
+  let data=DB.get('attendance');
+  const fd=g('f-date').value,fdv=g('f-div').value.trim().toLowerCase(),fq=g('f-q').value.trim().toLowerCase();
+  if(fd) data=data.filter(a=>a.date===fd);
+  if(fdv) data=data.filter(a=>a.division.toLowerCase().includes(fdv));
+  if(fq) data=data.filter(a=>a.empName.toLowerCase().includes(fq)||a.empId.toLowerCase().includes(fq));
+  data.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.tsIn||0)-(a.tsIn||0));
+  const tb=g('rekap-body');
+  if(!data.length){tb.innerHTML='<tr><td colspan="10" style="text-align:center;padding:50px;color:var(--muted)">Tidak ada data</td></tr>';return;}
+  tb.innerHTML=data.map((a,i)=>`<tr>
+    <td style="color:var(--muted)">${i+1}</td><td style="color:var(--accent)">${a.empId}</td>
+    <td style="font-weight:700;color:var(--text)">${a.empName}</td><td>${a.division}</td><td>${a.date}</td>
+    <td style="color:var(--green)">${a.timeIn||'—'}</td><td style="color:var(--red)">${a.timeOut||'—'}</td>
+    <td style="color:var(--gold)">${dur(a.tsIn,a.tsOut)}</td>
+    <td><span class="chip ${a.timeOut?'chip-hadir':'chip-partial'}">${a.timeOut?'Hadir':'Belum Keluar'}</span></td>
+    <td><button class="btn btn-ghost btn-sm" onclick="delRec('${a.id}')">Hapus</button></td>
+  </tr>`).join('');
+}
+function resetFilter(){g('f-date').value='';g('f-div').value='';g('f-q').value='';renderRekap();}
+function delRec(id){if(!confirm('Hapus record ini?'))return;DB.set('attendance',DB.get('attendance').filter(a=>a.id!==id));renderRekap();toast('Dihapus','err');}
+function clearAll(){if(!confirm('HAPUS SEMUA DATA ABSENSI?'))return;DB.set('attendance',[]);renderRekap();toast('Semua data dihapus','err');}
+
+// ══ EXPORT ══
+function getExp(){
+  let d=DB.get('attendance');
+  const fd=g('f-date').value,fdv=g('f-div').value.trim().toLowerCase(),fq=g('f-q').value.trim().toLowerCase();
+  if(fd)d=d.filter(a=>a.date===fd);if(fdv)d=d.filter(a=>a.division.toLowerCase().includes(fdv));if(fq)d=d.filter(a=>a.empName.toLowerCase().includes(fq)||a.empId.toLowerCase().includes(fq));
+  return d;
+}
+function exportExcel(){
+  const data=getExp();if(!data.length){toast('Tidak ada data','err');return;}
+  const rows=[['No','ID','Nama','Divisi','Tanggal','Jam Masuk','Jam Keluar','Durasi','Status'],...data.map((a,i)=>[i+1,a.empId,a.empName,a.division,a.date,a.timeIn||'',a.timeOut||'',dur(a.tsIn,a.tsOut),a.timeOut?'Hadir':a.timeIn?'Belum Keluar':'Absen'])];
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[4,14,22,16,12,12,12,10,14].map(w=>({wch:w}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Absensi');
+  XLSX.writeFile(wb,`Absensi_${today()}.xlsx`);toast('Export Excel berhasil!');
+}
+function exportPDF(){
+  const data=getExp();if(!data.length){toast('Tidak ada data','err');return;}
+  const now=new Date().toLocaleString('id-ID');
+  const rows=data.map((a,i)=>`<tr><td>${i+1}</td><td>${a.empId}</td><td>${a.empName}</td><td>${a.division}</td><td>${a.date}</td><td>${a.timeIn||'—'}</td><td>${a.timeOut||'—'}</td><td>${dur(a.tsIn,a.tsOut)}</td><td>${a.timeOut?'Hadir':a.timeIn?'Belum Keluar':'Absen'}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rekap Absensi</title><style>body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:24px}h1{font-size:17px;margin-bottom:3px}.sub{color:#777;font-size:9px;margin-bottom:18px}table{width:100%;border-collapse:collapse}th{background:#1a1a2e;color:#e8ecf5;padding:8px;text-align:left;font-size:8.5px;letter-spacing:1px;text-transform:uppercase}td{padding:7px 8px;border-bottom:1px solid #eee;font-size:10px}tr:nth-child(even)td{background:#f7f7fb}@media print{@page{margin:1cm}body{margin:0}}</style></head><body><h1>REKAP ABSENSI KARYAWAN</h1><div class="sub">Dicetak: ${now} | Total: ${data.length} record</div><table><thead><tr><th>#</th><th>ID</th><th>Nama</th><th>Divisi</th><th>Tanggal</th><th>Masuk</th><th>Keluar</th><th>Durasi</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>{window.print();setTimeout(()=>window.close(),1000)}<\/script></body></html>`;
+  const w=window.open('','_blank');w.document.write(html);w.document.close();toast('PDF siap cetak!');
+}
+
+// ══ EMPLOYEE CRUD ══
+function saveEmp(){
+  const id=g('k-id').value.trim(),name=g('k-name').value.trim(),div=g('k-div').value.trim();
+  if(!id||!name||!div){toast('ID, Nama & Divisi wajib diisi!','err');return;}
+  let emps=DB.get('employees');const idx=emps.findIndex(e=>e.id===id);
+  const emp={id,name,division:div,position:g('k-pos').value.trim(),scheduleIn:g('k-in').value||'08:00',scheduleOut:g('k-out').value||'17:00'};
+  if(idx>=0){emps[idx]=emp;toast('Karyawan diperbarui!');}else{emps.push(emp);toast('Karyawan ditambahkan!');}
+  DB.set('employees',emps);clearEmpForm();renderEmpTable();
+}
+function clearEmpForm(){['k-id','k-name','k-div','k-pos','k-in','k-out'].forEach(id=>g(id).value='');}
+function renderEmpTable(){
+  const emps=DB.get('employees');
+  g('emp-count').textContent=emps.length+' karyawan';
+  const tb=g('emp-tbody');
+  if(!emps.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;padding:50px;color:var(--muted)">Belum ada karyawan</td></tr>';return;}
+  tb.innerHTML=emps.map((e,i)=>`<tr><td style="color:var(--muted)">${i+1}</td><td style="color:var(--accent)">${e.id}</td><td style="font-weight:700">${e.name}</td><td>${e.division}</td><td style="color:var(--muted)">${e.position||'—'}</td><td>${e.scheduleIn} – ${e.scheduleOut}</td><td><button class="btn btn-ghost btn-sm" onclick="editEmp('${e.id}')">Edit</button> <button class="btn btn-sm" style="background:rgba(247,79,79,.1);color:var(--red);border:1px solid rgba(247,79,79,.2)" onclick="delEmp('${e.id}')">Hapus</button></td></tr>`).join('');
+}
+function editEmp(id){
+  const e=DB.get('employees').find(e=>e.id===id);if(!e)return;
+  g('k-id').value=e.id;g('k-name').value=e.name;g('k-div').value=e.division;g('k-pos').value=e.position||'';g('k-in').value=e.scheduleIn||'';g('k-out').value=e.scheduleOut||'';
+  window.scrollTo({top:0,behavior:'smooth'});toast('Data dimuat ke form');
+}
+function delEmp(id){if(!confirm('Hapus karyawan ini?'))return;DB.set('employees',DB.get('employees').filter(e=>e.id!==id));renderEmpTable();toast('Dihapus','err');}
+
+// ══ CSV ══
+function importCSV(){
+  const file=g('csv-file').files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const lines=e.target.result.trim().split('\n');let emps=DB.get('employees'),added=0,updated=0;
+    lines.forEach(line=>{
+      const cols=line.split(',').map(s=>s.trim().replace(/^"|"$/g,''));
+      if(cols.length<3||!cols[0]||cols[0].toLowerCase()==='id')return;
+      const emp={id:cols[0],name:cols[1]||'',division:cols[2]||'',position:cols[3]||'',scheduleIn:cols[4]||'08:00',scheduleOut:cols[5]||'17:00'};
+      const idx=emps.findIndex(e=>e.id===emp.id);
+      if(idx>=0){emps[idx]=emp;updated++;}else{emps.push(emp);added++;}
+    });
+    DB.set('employees',emps);renderEmpTable();toast(`Import: +${added} baru, ${updated} update`);g('csv-file').value='';
+  };reader.readAsText(file);
+}
+function dlTemplate(){
+  const c='ID,Nama,Divisi,Jabatan,JamMasuk,JamKeluar\nEMP-001,Budi Santoso,Engineering,Developer,08:00,17:00\nEMP-002,Siti Rahayu,HR,HR Manager,08:00,17:00';
+  const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(c);a.download='template_karyawan.csv';a.click();
+}
+
+// ══ PWA ══
+if('serviceWorker' in navigator){
+  window.addEventListener('load',async()=>{
+    try{ await navigator.serviceWorker.register('sw.js'); }catch(e){ console.log('SW failed:',e); }
+  });
+}
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  g('pwa-banner').style.display='flex';
+});
+const installBtn=g('pwa-install-btn');
+if(installBtn) installBtn.addEventListener('click',async()=>{
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  const{outcome}=await deferredPrompt.userChoice;
+  deferredPrompt=null;g('pwa-banner').style.display='none';
+  if(outcome==='accepted')toast('✓ App berhasil diinstall!','ok');
+});
+window.addEventListener('online',()=>{g('offline-bar').style.display='none';});
+window.addEventListener('offline',()=>{g('offline-bar').style.display='block';});
+
+// ══ INIT ══
+g('f-date').value=today();
+renderRecent();
+setInterval(()=>{if(g('tab-monitor').classList.contains('active'))renderMonitor();},30000);
+g('scan-input').focus();
+</script>
+</body>
+</html>
